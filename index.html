@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>4Man Engineering — Electrical Plan Tool</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; font-family: Arial, sans-serif; }
+    body { background:#f5f5f5; padding:10px; }
+    .container { max-width:1000px; margin:0 auto; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.1); }
+    .input-section { padding:20px; background:#fff; border-bottom:2px solid #2563eb; }
+    .input-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:15px; }
+    @media(max-width:768px){ .input-grid { grid-template-columns:repeat(2, 1fr); } }
+    label { display:block; font-size:0.85rem; font-weight:600; margin-bottom:4px; color:#333; }
+    input { width:100%; padding:10px; border:1px solid #ccc; border-radius:4px; font-size:0.9rem; }
+    .btn { width:100%; padding:12px; border:none; border-radius:4px; cursor:pointer; font-weight:600; font-size:0.95rem; margin-bottom:8px; }
+    .btn-primary { background:#2563eb; color:#fff; }
+    .btn-success { background:#059669; color:#fff; }
+    .drawing-section { padding:20px; background:#fff; }
+    .title-block { text-align:center; border-bottom:2px solid #000; padding-bottom:15px; margin-bottom:20px; }
+    .title-block h1 { font-size:1.4rem; text-transform:uppercase; margin-bottom:8px; }
+    .title-block p { font-size:0.9rem; color:#555; }
+    #floorplan-svg { width:100%; height:auto; border:1px solid #ddd; background:#fff; }
+    .info-section { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:25px; }
+    @media(max-width:600px){ .info-section { grid-template-columns:1fr; } }
+    .sld-box, .table-box { border:2px solid #000; padding:15px; }
+    .sld-box h4, .table-box h4 { border-bottom:2px solid #000; margin-bottom:10px; padding-bottom:5px; font-size:0.9rem; font-weight:600; }
+    table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+    th, td { border:1px solid #000; padding:8px; text-align:center; }
+    th { background:#e5e7eb; font-weight:600; }
+    .footer { text-align:center; font-size:0.75rem; color:#666; margin-top:20px; padding-top:15px; border-top:2px solid #ddd; }
+    @media print { .input-section, .btn { display: none !important; } body { background: #fff; padding: 0; } .container { box-shadow: none; max-width: 100%; } .drawing-section { padding: 10px; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="input-section">
+    <h3 style="margin-bottom:15px; color:#2563eb;">⚙️ Parameter Bangunan</h3>
+    <div class="input-grid">
+      <div><label>Panjang (m)</label><input type="number" id="len" value="10" min="4" max="20"></div>
+      <div><label>Lebar (m)</label><input type="number" id="wid" value="8" min="4" max="15"></div>
+      <div><label>Jumlah Kamar</label><input type="number" id="rooms" value="4" min="1" max="8"></div>
+      <div><label>Daya Total (Watt)</label><input type="number" id="power" value="2200" min="450" step="100"></div>
+      <div><label>Lampu per Kamar</label><input type="number" id="lamps" value="2" min="1" max="5"></div>
+      <div><label>Stop Kontak per Kamar</label><input type="number" id="sockets" value="2" min="1" max="5"></div>
+      <div><label>Saklar per Kamar</label><input type="number" id="switches" value="1" min="1" max="3"></div>
+      <div><label>MCB (Ampere)</label><input type="number" id="mcb" value="10" min="2" max="50"></div>
+    </div>
+    <button class="btn btn-primary" onclick="generatePlan()">🔄 Generate Gambar Teknik</button>    <button class="btn btn-success" onclick="printToPDF()">📥 Export PDF</button>
+  </div>
+  <div class="drawing-section" id="drawing-area">
+    <div class="title-block">
+      <h1>GAMBAR INSTALASI LISTRIK</h1>
+      <p id="project-title">Rumah Tinggal — 10m x 8m = 80 m²</p>
+      <p style="font-size:0.8rem; margin-top:5px;">Standar SNI 03-1735-2000 (PUIL 2011)</p>
+    </div>
+    <svg id="floorplan-svg" viewBox="0 0 900 500" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="info-section">
+      <div class="sld-box">
+        <h4>SINGLE LINE DIAGRAM</h4>
+        <svg id="sld-svg" viewBox="0 0 400 120" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div class="table-box">
+        <h4>DAFTAR SIMBOL & JUMLAH</h4>
+        <table id="legend-table">
+          <thead><tr><th>Simbol</th><th>Keterangan</th><th>Total</th></tr></thead>
+          <tbody>
+            <tr><td>⦻</td><td>Lampu</td><td id="tbl-lamps">-</td></tr>
+            <tr><td>⬤ S</td><td>Stop Kontak</td><td id="tbl-sockets">-</td></tr>
+            <tr><td>⬤ /</td><td>Saklar</td><td id="tbl-switches">-</td></tr>
+            <tr><td>□</td><td>MCB Panel</td><td>1</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="footer">4Man Engineering © 2024 | Premium Tool — Licensed User Only</div>
+  </div>
+</div>
+<script>
+function generatePlan() {
+  try {
+    const L = parseFloat(document.getElementById('len').value) || 10;
+    const W = parseFloat(document.getElementById('wid').value) || 8;
+    const rooms = parseInt(document.getElementById('rooms').value) || 4;
+    const power = parseInt(document.getElementById('power').value) || 2200;
+    const lampsPerRoom = parseInt(document.getElementById('lamps').value) || 2;
+    const socketsPerRoom = parseInt(document.getElementById('sockets').value) || 2;
+    const switchesPerRoom = parseInt(document.getElementById('switches').value) || 1;
+    const mcb = parseInt(document.getElementById('mcb').value) || 10;
+    document.getElementById('project-title').textContent = 'Rumah Tinggal — ' + L + 'm x ' + W + 'm = ' + (L*W) + ' m²';
+    const svg = document.getElementById('floorplan-svg');
+    const margin = 70, svgWidth = 900, svgHeight = 450;
+    const scale = Math.min((svgWidth - 2*margin)/L, (svgHeight - 2*margin)/W);
+    const drawW = L * scale, drawH = W * scale;
+    const startX = margin + (svgWidth - drawW)/2, startY = margin + (svgHeight - drawH)/2;
+    let content = '';
+    content += '<rect x="' + startX + '" y="' + startY + '" width="' + drawW + '" height="' + drawH + '" fill="none" stroke="#000" stroke-width="5"/>';
+    const cols = rooms <= 4 ? 2 : (rooms <= 6 ? 3 : 4);    const rows = Math.ceil(rooms / cols);
+    const cellW = drawW / cols, cellH = drawH / rows;
+    for (let i = 1; i < cols; i++) { const x = startX + i * cellW; content += '<line x1="' + x + '" y1="' + startY + '" x2="' + x + '" y2="' + (startY + drawH) + '" stroke="#000" stroke-width="4"/>'; }
+    for (let i = 1; i < rows; i++) { const y = startY + i * cellH; content += '<line x1="' + startX + '" y1="' + y + '" x2="' + (startX + drawW) + '" y2="' + y + '" stroke="#000" stroke-width="4"/>'; }
+    for (let r = 0; r < Math.min(rooms, 4); r++) {
+      const col = r % cols, row = Math.floor(r / cols);
+      const doorX = startX + col * cellW + cellW * 0.3, doorY = startY + row * cellH + cellH;
+      content += '<path d="M ' + doorX + ' ' + doorY + ' A 20 20 0 0 1 ' + (doorX+20) + ' ' + (doorY-20) + '" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="3,3"/>';
+      content += '<line x1="' + doorX + '" y1="' + doorY + '" x2="' + (doorX+20) + '" y2="' + doorY + '" stroke="#000" stroke-width="3"/>';
+    }
+    content += '<line x1="' + startX + '" y1="' + (startY-20) + '" x2="' + (startX+drawW) + '" y2="' + (startY-20) + '" stroke="#000" stroke-width="1"/>';
+    content += '<line x1="' + startX + '" y1="' + (startY-25) + '" x2="' + startX + '" y2="' + (startY-15) + '" stroke="#000" stroke-width="1"/>';
+    content += '<line x1="' + (startX+drawW) + '" y1="' + (startY-25) + '" x2="' + (startX+drawW) + '" y2="' + (startY-15) + '" stroke="#000" stroke-width="1"/>';
+    content += '<text x="' + (startX+drawW/2) + '" y="' + (startY-30) + '" text-anchor="middle" font-size="12" font-weight="bold">' + L + ' m</text>';
+    content += '<line x1="' + (startX-20) + '" y1="' + startY + '" x2="' + (startX-20) + '" y2="' + (startY+drawH) + '" stroke="#000" stroke-width="1"/>';
+    content += '<line x1="' + (startX-25) + '" y1="' + startY + '" x2="' + (startX-15) + '" y2="' + startY + '" stroke="#000" stroke-width="1"/>';
+    content += '<line x1="' + (startX-25) + '" y1="' + (startY+drawH) + '" x2="' + (startX-15) + '" y2="' + (startY+drawH) + '" stroke="#000" stroke-width="1"/>';
+    content += '<text x="' + (startX-30) + '" y="' + (startY+drawH/2) + '" text-anchor="middle" font-size="12" font-weight="bold" transform="rotate(-90, ' + (startX-30) + ', ' + (startY+drawH/2) + ')">' + W + ' m</text>';
+    const mcbX = startX + 30, mcbY = startY + 30;
+    content += '<rect x="' + mcbX + '" y="' + mcbY + '" width="50" height="40" fill="#fff" stroke="#dc2626" stroke-width="3"/>';
+    content += '<text x="' + (mcbX+25) + '" y="' + (mcbY+20) + '" text-anchor="middle" font-size="10" font-weight="bold" fill="#dc2626">MCB</text>';
+    content += '<text x="' + (mcbX+25) + '" y="' + (mcbY+35) + '" text-anchor="middle" font-size="10" fill="#dc2626">' + mcb + 'A</text>';
+    let totalLamps = 0, totalSockets = 0, totalSwitches = 0;
+    for (let r = 0; r < rooms; r++) {
+      const col = r % cols, row = Math.floor(r / cols);
+      const roomX = startX + col * cellW, roomY = startY + row * cellH;
+      const roomCX = roomX + cellW/2, roomCY = roomY + cellH/2;
+      for (let l = 0; l < lampsPerRoom; l++) {
+        const lx = roomCX + (l % 2 === 0 ? 20 : -20), ly = roomCY + (l % 2 === 0 ? 20 : -20);
+        content += '<circle cx="' + lx + '" cy="' + ly + '" r="8" fill="none" stroke="#000" stroke-width="2"/>';
+        content += '<line x1="' + (lx-6) + '" y1="' + (ly-6) + '" x2="' + (lx+6) + '" y2="' + (ly+6) + '" stroke="#000" stroke-width="2"/>';
+        content += '<line x1="' + (lx+6) + '" y1="' + (ly-6) + '" x2="' + (lx-6) + '" y2="' + (ly+6) + '" stroke="#000" stroke-width="2"/>';
+        totalLamps++;
+      }
+      for (let s = 0; s < switchesPerRoom; s++) {
+        const swx = roomX + 15, swy = roomY + 30 + (s * 35);
+        content += '<circle cx="' + swx + '" cy="' + swy + '" r="7" fill="#fff" stroke="#000" stroke-width="2"/>';
+        content += '<line x1="' + (swx-5) + '" y1="' + (swy+5) + '" x2="' + (swx+5) + '" y2="' + (swy-5) + '" stroke="#000" stroke-width="2"/>';
+        totalSwitches++;
+      }
+      for (let so = 0; so < socketsPerRoom; so++) {
+        const sox = roomX + 30 + (so * (cellW - 60) / Math.max(socketsPerRoom-1, 1)), soy = roomY + cellH - 15;
+        content += '<circle cx="' + sox + '" cy="' + soy + '" r="7" fill="#fff" stroke="#059669" stroke-width="2"/>';
+        content += '<text x="' + sox + '" y="' + (soy+3) + '" text-anchor="middle" font-size="8" font-weight="bold" fill="#059669">S</text>';
+        totalSockets++;
+      }
+    }
+    content += '<line x1="' + (mcbX+50) + '" y1="' + (mcbY+20) + '" x2="' + (mcbX+80) + '" y2="' + (mcbY+20) + '" stroke="#dc2626" stroke-width="2"/>';
+    content += '<line x1="' + (mcbX+80) + '" y1="' + (mcbY+20) + '" x2="' + (mcbX+80) + '" y2="' + (startY + drawH - 20) + '" stroke="#dc2626" stroke-width="2"/>';
+    for (let r = 0; r < rooms; r++) {      const col = r % cols, row = Math.floor(r / cols);
+      const roomX = startX + col * cellW, roomY = startY + row * cellH;
+      const roomCX = roomX + cellW/2, roomCY = roomY + cellH/2;
+      const branchX = mcbX + 80, branchY = roomY + cellH/2;
+      content += '<line x1="' + branchX + '" y1="' + branchY + '" x2="' + roomCX + '" y2="' + branchY + '" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3"/>';
+      content += '<line x1="' + roomCX + '" y1="' + branchY + '" x2="' + roomCX + '" y2="' + (roomCY - 20) + '" stroke="#dc2626" stroke-width="1.5"/>';
+      const swx = roomX + 15, firstLampY = roomCY - 20;
+      content += '<line x1="' + swx + '" y1="' + (roomY + 30) + '" x2="' + swx + '" y2="' + (roomY + 50) + '" stroke="#dc2626" stroke-width="1.5"/>';
+      content += '<line x1="' + swx + '" y1="' + (roomY + 50) + '" x2="' + roomCX + '" y2="' + firstLampY + '" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3,3"/>';
+      if (socketsPerRoom > 0) {
+        const firstSox = roomX + 30, soy = roomY + cellH - 15;
+        content += '<line x1="' + branchX + '" y1="' + branchY + '" x2="' + firstSox + '" y2="' + soy + '" stroke="#059669" stroke-width="1.5"/>';
+      }
+    }
+    const gx = startX + drawW/2, gy = startY + drawH + 30;
+    content += '<line x1="' + gx + '" y1="' + gy + '" x2="' + gx + '" y2="' + (gy+20) + '" stroke="#000" stroke-width="2"/>';
+    content += '<line x1="' + (gx-12) + '" y1="' + (gy+8) + '" x2="' + (gx+12) + '" y2="' + (gy+8) + '" stroke="#000" stroke-width="2"/>';
+    content += '<line x1="' + (gx-8) + '" y1="' + (gy+13) + '" x2="' + (gx+8) + '" y2="' + (gy+13) + '" stroke="#000" stroke-width="1.5"/>';
+    content += '<line x1="' + (gx-4) + '" y1="' + (gy+18) + '" x2="' + (gx+4) + '" y2="' + (gy+18) + '" stroke="#000" stroke-width="1"/>';
+    svg.innerHTML = content;
+    drawSLD(mcb, power);
+    document.getElementById('tbl-lamps').textContent = totalLamps;
+    document.getElementById('tbl-sockets').textContent = totalSockets;
+    document.getElementById('tbl-switches').textContent = totalSwitches;
+  } catch (error) { console.error('Error:', error); alert('Error: ' + error.message); }
+}
+function drawSLD(mcb, power) {
+  const svg = document.getElementById('sld-svg');
+  let s = '';
+  s += '<circle cx="50" cy="60" r="20" fill="none" stroke="#000" stroke-width="2"/>';
+  s += '<text x="50" y="65" text-anchor="middle" font-size="10" font-weight="bold">220V</text>';
+  s += '<line x1="70" y1="60" x2="100" y2="60" stroke="#000" stroke-width="2"/>';
+  s += '<rect x="100" y="50" width="35" height="20" fill="none" stroke="#000" stroke-width="2"/>';
+  s += '<text x="117" y="64" text-anchor="middle" font-size="10" font-weight="bold">' + mcb + 'A</text>';
+  s += '<line x1="135" y1="60" x2="175" y2="60" stroke="#000" stroke-width="2"/>';
+  s += '<circle cx="190" cy="60" r="12" fill="none" stroke="#000" stroke-width="1.5"/>';
+  s += '<text x="190" y="64" text-anchor="middle" font-size="8">30mA</text>';
+  s += '<line x1="202" y1="60" x2="240" y2="60" stroke="#000" stroke-width="2"/>';
+  s += '<rect x="240" y="50" width="45" height="20" fill="none" stroke="#000" stroke-width="2"/>';
+  s += '<text x="262" y="64" text-anchor="middle" font-size="10">' + power + 'W</text>';
+  s += '<text x="175" y="85" text-anchor="middle" font-size="8">NYM 3x2.5mm²</text>';
+  s += '<line x1="262" y1="70" x2="262" y2="90" stroke="#000" stroke-width="2"/>';
+  s += '<line x1="250" y1="84" x2="274" y2="84" stroke="#000" stroke-width="2"/>';
+  s += '<line x1="255" y1="88" x2="269" y2="88" stroke="#000" stroke-width="1.5"/>';
+  svg.innerHTML = s;
+}
+function printToPDF() {
+  const btn = event.target;
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '⏳ Generating PDF...';  btn.disabled = true;
+  const inputSection = document.querySelector('.input-section');
+  const buttons = document.querySelectorAll('.btn');
+  inputSection.style.display = 'none';
+  buttons.forEach(b => b.style.display = 'none');
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      inputSection.style.display = 'block';
+      buttons.forEach(b => b.style.display = 'block');
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+    }, 1000);
+  }, 300);
+}
+window.addEventListener('load', function() { setTimeout(generatePlan, 500); });
+</script>
+</body>
+</html>
